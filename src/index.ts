@@ -36,7 +36,16 @@ function textOutput() {
   }
 }
 
-function renderJson(value: unknown): string {
+export function renderJson(value: unknown): string {
+  if (value && typeof value === 'object' && (value as { response_mode?: string }).response_mode === 'compact') {
+    const text = JSON.stringify(value)
+    // Count the native DSH text-output array, including JSON escaping.
+    const wire = JSON.stringify([{ type: 'text', text }])
+    if (Buffer.byteLength(wire, 'utf8') > 40 * 1024) {
+      throw new Error('Compact result exceeded capacity; not read completely. Use outline/section for long notes; smaller page with original filters and no cursor for lists; smaller top_k for search. Do not increase budget or switch to full body.')
+    }
+    return text
+  }
   if (typeof value === 'string') return value
   return JSON.stringify(value, null, 2)
 }
@@ -270,6 +279,7 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
     description: 'Semantically search the user\'s notes, optionally within one knowledge base.',
     parameters: {
       query: { type: 'string', required: true, description: 'Natural-language search query.' },
+      response_mode: {type:'string',enum:['compact'],description:'Opt-in compact; recommended with snippet_chars=400. Omit for legacy behavior.'},
       knowledge_base_id: { type: 'string', description: 'Optional knowledge base (topic) ID.' },
       limit: { type: 'integer', default: 10, description: 'Maximum results, 1-10.' },
       snippet_chars: { type: 'integer', description: 'Return snippets of at most this many characters (100-1000) instead of full bodies, to keep results compact.' },
@@ -279,6 +289,7 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
       const body: Record<string, unknown> = { query: a.query, top_k: integerInRange(a.limit, 10, 1, 10) }
       const snippet = integerInRange(a.snippet_chars, undefined, 100, 1000)
       if (snippet !== undefined) Object.assign(body, { response_mode: 'snippet', max_snippet_chars: snippet })
+      if (a.response_mode === 'compact') body.response_mode = 'compact'
       if (a.knowledge_base_id) {
         body.topic_id = a.knowledge_base_id
         return await api.post('/resource/recall/knowledge', body, signal)
@@ -291,6 +302,7 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
     name: 'getnote_list_notes',
     description: 'List the user\'s notes, newest first, with optional filters. Paginate with next_cursor from the previous page.' + GENERATION_HINT,
     parameters: {
+      response_mode: {type:'string',enum:['compact'],description:'Opt-in lightweight page; recommended with limit=10. Omit for legacy behavior.'},
       limit: { type: 'integer', default: 20, description: 'Notes per page, 1-100.' },
       cursor: { type: 'string', description: 'next_cursor returned by the previous page.' },
       topic_id: { type: 'string', description: 'Only notes in this knowledge base.' },
@@ -299,9 +311,10 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
     readOnly: true,
     async run(a, signal) {
       const size = integerInRange(a.limit, 20, 1, 100)
-      const filtered = hasFilters(a) || Boolean(a.topic_id)
+      const filtered = hasFilters(a) || Boolean(a.topic_id) || a.response_mode === 'compact'
       const page = await api.get('/resource/note/list', {
         ...(filtered ? { page_size: size } : { limit: size }),
+        response_mode: a.response_mode,
         cursor: a.cursor,
         topic_id: a.topic_id,
         ...filterQuery(a),
@@ -350,15 +363,17 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
 
   tool({
     name: 'getnote_read_notes',
-    description: 'Read several notes at once within a character budget. Notes that do not fit are listed in pending_ids; read them in a follow-up call.',
+    description: 'Read several notes at once within a character budget. Notes that do not fit are listed in pending_ids; use outline and section reads for long deferred notes instead of repeatedly raising the budget.',
     parameters: {
       note_ids: { type: 'array', required: true, items: { type: 'string' }, description: 'Note IDs (strings), 1-20.' },
       fields: { type: 'array', items: { type: 'string', enum: ['content', 'ref_content', 'reference', 'original'] }, description: 'Fields to return; original (transcript/original text) is opt-in.' },
+      response_mode: {type:'string',enum:['compact'],description:'Opt-in compact; recommended max_total_chars=8000. Deferred notes require outline/section, not a larger budget.'},
       max_total_chars: { type: 'integer', description: 'Total character budget, 1-64000 (server default 32000).' },
     },
     readOnly: true,
     run: (a, signal) => api.post('/resource/note/batch-detail', {
       ids: ids(a.note_ids, 'note_ids', 20),
+      ...(a.response_mode ? { response_mode: a.response_mode } : {}),
       ...(a.fields && a.fields.length > 0 ? { fields: a.fields } : {}),
       ...(a.max_total_chars !== undefined ? { max_total_chars: integerInRange(a.max_total_chars, undefined, 1, 64_000) } : {}),
     }, signal),

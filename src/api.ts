@@ -114,6 +114,7 @@ export interface ApiOptions {
 type Query = Record<string, string | number | boolean | undefined | null>
 
 interface Envelope {
+  meta?: { capabilities?: string[] }
   success?: boolean
   data?: unknown
   error?: {
@@ -203,8 +204,28 @@ export class GetnoteApi {
       throw new GetnoteApiError(`GetNote API returned HTTP ${response.status}: ${text.slice(0, 300)}`, undefined, response.status)
     }
 
-    if (parsed.success === true) return parsed.data ?? null
-    if (parsed.h && parsed.h.c === 0) return parsed.c ?? null
+    const mode = method === 'GET'
+        ? new URL(path, 'https://placeholder.invalid').searchParams.get('response_mode')
+        : (body as { response_mode?: string } | undefined)?.response_mode
+    if (parsed.success === true) {
+      if (mode === 'compact') {
+        const data = parsed.data as Record<string, unknown> | undefined
+        if (!parsed.meta?.capabilities?.includes('response.compact.v1') || !data ||
+            data.response_mode !== 'compact' || data.max_response_bytes !== 18432 ||
+            data.response_budget_scope !== 'data_utf8_json') {
+          throw new GetnoteApiError('Server did not acknowledge compact mode. Do not retry without compact.', 'invalid_compact_contract')
+        }
+        if (Buffer.byteLength(JSON.stringify(data), 'utf8') > 18432) {
+          throw new GetnoteApiError('Server exceeded compact UTF-8 response budget.', 'invalid_compact_contract')
+        }
+        return { ...data, meta: parsed.meta }
+      }
+      return parsed.data ?? null
+    }
+    if (parsed.h && parsed.h.c === 0) {
+      if (mode === 'compact') throw new GetnoteApiError('Server did not acknowledge compact mode. Do not retry without compact.', 'invalid_compact_contract')
+      return parsed.c ?? null
+    }
 
     const code = parsed.error?.code ?? parsed.h?.c
     const message = parsed.error?.message ?? parsed.h?.e ?? `GetNote API request failed (HTTP ${response.status})`

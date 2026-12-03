@@ -30,7 +30,7 @@ description: 在 DeepSeek Harness 中使用得到大脑。用户要登录得到�
 
 - `getnote_get_note`：读一条笔记全文和标签（含标签 ID）。
 - 长笔记先 `getnote_note_outline` 拿目录和 offset，再用 `getnote_note_section` 按 offset 或关键词读片段；offset 只用接口返回的，不要自己算。
-- `getnote_read_notes`：一次读多条（最多 20），没读完的在 `pending_ids` 里，再调一次。
+- `getnote_read_notes`：一次读多条（最多 20），没读完的在 `pending_ids` 里；长笔记改用目录和分段读取。
 - 笔记带 `generation_status` 且不是 `completed`（生成中、附件处理中、失败等）时，正文可能为空或不完整，不要当最终内容，告诉用户还在生成，过会儿再用 `getnote_get_note` 读；没有这个字段时照常处理。
 
 ## 写笔记
@@ -50,3 +50,11 @@ description: 在 DeepSeek Harness 中使用得到大脑。用户要登录得到�
 - 笔记 ID、知识库 ID、标签 ID 一律按字符串处理，不要转成数字。
 - 删除、公开分享、替换正文或全部标签、移出知识库会先请用户确认；用户拒绝就停下，不要换别的工具绕过去。
 - 不支持的操作（如上传本地图片、新建知识库）直接告诉用户插件暂不支持。
+
+## 大结果读取
+
+工具 schema 支持时，`getnote_search`、`getnote_list_notes`、`getnote_read_notes` 显式传 `response_mode: "compact"`。搜索先用 `snippet_chars: 400`，必要时才列 `limit: 10` 条候选，保留真实知识库、来源和时间条件。仅对相关笔记批读，`max_total_chars: 8000`；`pending_ids` 和 `deferred_budget` 代表未读完，改用 `getnote_note_outline` / `getnote_note_section`，不要提高预算重复读取。
+
+服务未声明 `response.compact.v1` 或超过响应预算时报告错误，不移除参数降级。列表续页保留筛选；若需要缩小页大小，清空旧 cursor 从头继续并按 ID 去重。搜索 snippet、列表 preview、工具保存结果的预览均不是全文。已有未传 compact 的旧调用继续兼容。
+
+引用原话、数字、日期或上限前，先核对实际读取的正文或对应分段；列表预览和搜索片段只用于定位。出处按实际读取范围列出；有待读或未覆盖的资料就说明缺口，不能宣称全部读完。
