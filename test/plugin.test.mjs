@@ -292,3 +292,28 @@ test('note list, detail and knowledge notes keep generation_status when present 
     assert.match(h.tools.get(name).description, /generation_status/)
   }
 })
+
+test('compact list uses verified page contract without legacy trimming', async () => {
+  const data={response_mode:'compact',max_response_bytes:18432,response_budget_scope:'data_utf8_json',notes:[{note_id:'9007199254740993'}],pagination:{has_more:true,next_cursor:'opaque'}}
+  const {run,calls}=await harness(()=>[200,{success:true,meta:{capabilities:['response.compact.v1']},data}])
+  const r=JSON.parse(await run('getnote_list_notes',{limit:10,response_mode:'compact',source:'dedao'}))
+  assert.equal(calls[0].query.page_size,'10');assert.equal(calls[0].query.limit,undefined)
+  assert.equal(calls[0].query.source,'dedao');assert.equal(r.pagination.next_cursor,'opaque');assert.equal(r.cursor,undefined)
+})
+test('compact search and batch preserve opt-in and fail closed on old server', async()=>{
+ const data={response_mode:'compact',max_response_bytes:18432,response_budget_scope:'data_utf8_json',pending_ids:['1'],partial:true}
+ const {run,calls}=await harness(()=>[200,{success:true,meta:{capabilities:['response.compact.v1']},data}])
+ await run('getnote_search',{query:'工作',response_mode:'compact',snippet_chars:400,knowledge_base_id:'kb'})
+ assert.equal(calls[0].body.response_mode,'compact');assert.equal(calls[0].body.topic_id,'kb')
+ await run('getnote_read_notes',{note_ids:['1'],response_mode:'compact',max_total_chars:8000})
+ assert.equal(calls[1].body.response_mode,'compact');assert.equal(calls[1].body.max_total_chars,8000)
+ const old=await harness(()=>ok({notes:[]}));await assert.rejects(old.run('getnote_list_notes',{response_mode:'compact'}),/acknowledge/)
+ const large=await harness(()=>[200,{success:true,meta:{capabilities:['response.compact.v1']},data:{...data,content:'中'.repeat(10000)}}]);await assert.rejects(large.run('getnote_read_notes',{note_ids:['1'],response_mode:'compact'}),/budget/)
+})
+
+test('compact rejects legacy h/c envelope without weakening legacy compatibility', async () => {
+  const h = await harness(() => [200, { h: { c: 0 }, c: { notes: [] } }])
+  assert.deepEqual(JSON.parse(await h.run('getnote_list_notes', {})).notes, [])
+  await assert.rejects(h.run('getnote_list_notes', { response_mode: 'compact' }), /acknowledge/)
+  assert.equal(h.calls.length, 2)
+})
