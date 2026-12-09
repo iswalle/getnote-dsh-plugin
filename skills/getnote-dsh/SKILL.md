@@ -1,6 +1,6 @@
 ---
 name: getnote-dsh
-description: 在 DeepSeek Harness 中使用得到大脑。用户要登录得到大脑，搜索、保存、列出、阅读、修改、删除或分享笔记，管理标签和知识库时使用。
+description: 在 DeepSeek Harness 中使用得到大脑。用户要登录得到大脑，搜索、保存、列出、阅读、修改、删除或分享笔记，管理标签和知识库，读取已有个人画像或各来源内容数量时使用。
 ---
 
 # 得到大脑（DSH）
@@ -61,7 +61,18 @@ description: 在 DeepSeek Harness 中使用得到大脑。用户要登录得到�
 
 ## 画像、记忆统计和安全追加
 
-- 用户问了解自己或工作决策需要背景时，用 getnote_get_user_profile（user.profile.read）；只读取已有画像，不触发生成。画像是 AI 总结，用户最新陈述优先，写入可发话术前核实；不可用按原因说明，不用笔记拼凑，不主动贴购买链接。
-- 查询积累条数用 getnote_get_memory_assets（user.memory.stats.read），与画像分开授权。笔记数量用 note；total 是学习留痕，不是笔记数或分项之和；knowledge 是内容条数。失败不能报零。
+- 用户问了解自己或工作决策需要背景时，用 getnote_get_user_profile（user.profile.read）；会员和非会员都能按授权读取已有画像，不触发生成。画像是 AI 总结，用户最新陈述优先，写入可发话术前核实；不可用按原因说明，不用笔记拼凑，不主动贴购买链接。
+- 查询笔记数或各来源内容数量用 getnote_get_memory_assets（user.memory.stats.read），与画像分开授权。笔记数量用 note；total 是学习留痕，不是笔记数或分项之和；knowledge 是内容条数。失败不能报零。
 - 追加新进展用 getnote_append_note，先读目标笔记原文与数字version，确认新增内容后写入。expected_version 是详情数字版本，client_request_id 是操作唯一编号；重试保持内容、版本、编号完全一致。冲突/结果不确定先核对原笔记，不自动换版本重写。该工具通过DSH确认流程，旧update仍为替换。
 - getnote_list_note_tags 按名前缀查询真实ID，has_more时page加1。getnote_list_notes 支持title/title_match/tag_id，精确/前缀/包含均为字面匹配，各条件AND，沿pagination继续。
+
+### 怎么用这两项能力
+
+- “我的得到大脑有多少条笔记？”→ 读取记忆资产统计，只用 `note` 回答笔记数。
+- “分别看看我的笔记、知识库内容和得到学习记录有多少条。”→ 分来源展示统计，不相加；`knowledge` 是内容条数，不是知识库个数。
+- “根据小步眼中的你，说说你对我的工作习惯有哪些了解。”→ 读取个人画像，注明这是已有 AI 总结，并请用户纠正过时或不准确的内容。
+- “上次会议我答应了什么？”→ 搜索并阅读会议笔记，不能用画像或数量统计代替事实依据。
+
+统计只返回当前数量，不提供具体记忆、时间线、历史增量或跨端同步状态。`total` 单独称“学习留痕”，不是笔记数，也不是各来源之和。`has_dedao=false` 只表示未绑定得到账号，不代表用户没有学习记录；失败或缺失的字段不能报成零。`growth_badge` 按原文展示，不据此推算统计周期。
+
+两项能力分别需要 `user.profile.read` 和 `user.memory.stats.read`；只在用户实际需要且缺少权限时补授对应权限，保留原有授权。会员、非会员都可读取已有数据；读取不生成或刷新画像，不新增记忆。
