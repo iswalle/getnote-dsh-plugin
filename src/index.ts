@@ -346,13 +346,13 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
 
   tool({
     name:'getnote_get_user_profile',
-    description:'读取当前授权用户已有的「小步眼中的你」画像，需要 user.profile.read。用户问了解自己或工作决策需要背景时才查；AI总结不是事实，用户最新陈述优先，发送话术前核实。只读不生成；不可用按原因说明，不搜笔记拼凑。',
+    description:'读取当前授权用户已有的「小步眼中的你」画像，需要 user.profile.read。用户问了解自己或工作决策需要背景时才查；AI总结不是事实，用户最新陈述优先，发送话术前核实。会员和非会员均可读取已有画像，is_member不是读取门槛。只读不生成；不可用按原因说明，不搜笔记拼凑。',
     parameters:{},readOnly:true,
     run:(a,signal)=>{if(Object.keys(a).length)throw new Error('No user identifiers accepted');return api.get('/resource/user/profile',{},signal)},
   })
   tool({
     name:'getnote_get_memory_assets',
-    description:'读取当前用户各来源记忆数量，需要 user.memory.stats.read。不读取画像或正文。笔记数看note；total是学习留痕不是笔记数，也不是分项之和；knowledge是内容条数不是库数。has_dedao=false表示未绑定；调用失败不能算零。',
+    description:'查询当前用户笔记、知识库内容、得到学习记录等数量，需要 user.memory.stats.read。例如“我有多少条笔记”“各来源分别有多少条”。只返回当前各来源数量，不返回具体记忆、工作经历或按日期排列的时间线，也不能据此推断跨设备记忆同步。没有日期筛选或历史对比，不能用这些累计数量回答“本周新增多少”。不读取画像或正文。笔记数看note；total是学习留痕不是笔记数，也不是分项之和；knowledge是内容条数不是库数。has_dedao=false表示未绑定；调用失败不能算零。',
     parameters:{},readOnly:true,
     run:(a,signal)=>{if(Object.keys(a).length)throw new Error('No user identifiers accepted');return api.get('/resource/user/memory-assets',{},signal)},
   })
