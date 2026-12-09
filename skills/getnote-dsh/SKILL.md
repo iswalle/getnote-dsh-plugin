@@ -58,3 +58,10 @@ description: 在 DeepSeek Harness 中使用得到大脑。用户要登录得到�
 服务未声明 `response.compact.v1` 或超过响应预算时报告错误，不移除参数降级。列表续页保留筛选；若需要缩小页大小，清空旧 cursor 从头继续并按 ID 去重。搜索 snippet、列表 preview、工具保存结果的预览均不是全文。已有未传 compact 的旧调用继续兼容。
 
 引用原话、数字、日期或上限前，先核对实际读取的正文或对应分段；列表预览和搜索片段只用于定位。出处按实际读取范围列出；有待读或未覆盖的资料就说明缺口，不能宣称全部读完。
+
+## 画像、记忆统计和安全追加
+
+- 用户问了解自己或工作决策需要背景时，用 getnote_get_user_profile（user.profile.read）；只读取已有画像，不触发生成。画像是 AI 总结，用户最新陈述优先，写入可发话术前核实；不可用按原因说明，不用笔记拼凑，不主动贴购买链接。
+- 查询积累条数用 getnote_get_memory_assets（user.memory.stats.read），与画像分开授权。笔记数量用 note；total 是学习留痕，不是笔记数或分项之和；knowledge 是内容条数。失败不能报零。
+- 追加新进展用 getnote_append_note，先读目标笔记原文与数字version，确认新增内容后写入。expected_version 是详情数字版本，client_request_id 是操作唯一编号；重试保持内容、版本、编号完全一致。冲突/结果不确定先核对原笔记，不自动换版本重写。该工具通过DSH确认流程，旧update仍为替换。
+- getnote_list_note_tags 按名前缀查询真实ID，has_more时page加1。getnote_list_notes 支持title/title_match/tag_id，精确/前缀/包含均为字面匹配，各条件AND，沿pagination继续。

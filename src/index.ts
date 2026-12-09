@@ -86,6 +86,8 @@ export function confirmationReason(toolName: string, args: unknown): string | un
       return `删除得到大脑笔记 ${String(a.note_id)}（移入回收站）`
     case 'getnote_share_note':
       return `公开分享笔记 ${String(a.note_id)}，任何拿到链接的人都能查看`
+    case 'getnote_append_note':
+      return `向笔记 ${String(a.note_id)} 追加已确认的新内容（保留原文）`
     case 'getnote_update_note': {
       const parts: string[] = []
       if (a.content !== undefined) parts.push('替换正文')
@@ -112,6 +114,9 @@ const NOTE_TYPES = [
 ] as const
 
 const noteFilters = {
+  title: {type:'string', description:'Literal note title, AND with other filters; not semantic search.'},
+  title_match: {type:'string',enum:['exact','prefix','contains'],description:'Default exact. Requires title; % and _ are literal characters.'},
+  tag_id: {type:'string',description:'Real tag ID from getnote_list_note_tags; never use a tag name.'},
   note_type: {
     type: 'string',
     enum: NOTE_TYPES,
@@ -125,12 +130,17 @@ const noteFilters = {
 } as const
 
 type FilterArgs = {
+  title?: string, title_match?: string, tag_id?: string,
   note_type?: string, source?: string,
   created_from?: string, created_to?: string, edited_from?: string, edited_to?: string,
 }
 
 function filterQuery(a: FilterArgs): Record<string, string | undefined> {
+  if(a.title!==undefined && (!a.title.trim()||a.title.includes('\0')||Array.from(a.title).length>256))throw new Error('invalid title');
+  if(a.title_match!==undefined && (a.title===undefined||!['exact','prefix','contains'].includes(a.title_match)))throw new Error('title_match requires title and a supported match mode');
+  if(a.tag_id!==undefined && (!/^[1-9][0-9]*$/.test(a.tag_id)||BigInt(a.tag_id)>9223372036854775807n))throw new Error('tag_id must be a positive decimal ID');
   return {
+    title:a.title,title_match:a.title===undefined?undefined:(a.title_match??'exact'),tag_id:a.tag_id,
     note_type: a.note_type,
     source: a.source,
     created_from: a.created_from,
@@ -142,6 +152,16 @@ function filterQuery(a: FilterArgs): Record<string, string | undefined> {
 
 function hasFilters(a: FilterArgs): boolean {
   return Object.values(filterQuery(a)).some(v => v !== undefined && v !== '')
+}
+
+function verifyNewFilters(page: unknown, args: FilterArgs): void {
+  if (args.title === undefined && args.tag_id === undefined) return
+  const applied = (page as { applied_filters?: Record<string, unknown> } | null)?.applied_filters
+  for (const [key, value] of Object.entries(filterQuery(args))) {
+    if (value !== undefined && applied?.[key] !== value) {
+      throw new Error(`Server did not apply ${key}; unfiltered results rejected`)
+    }
+  }
 }
 
 /**
@@ -319,7 +339,37 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
         topic_id: a.topic_id,
         ...filterQuery(a),
       }, signal)
+      verifyNewFilters(page, a)
       return filtered ? page : trimPage(page, size!)
+    },
+  })
+
+  tool({
+    name:'getnote_get_user_profile',
+    description:'读取当前授权用户已有的「小步眼中的你」画像，需要 user.profile.read。用户问了解自己或工作决策需要背景时才查；AI总结不是事实，用户最新陈述优先，发送话术前核实。只读不生成；不可用按原因说明，不搜笔记拼凑。',
+    parameters:{},readOnly:true,
+    run:(a,signal)=>{if(Object.keys(a).length)throw new Error('No user identifiers accepted');return api.get('/resource/user/profile',{},signal)},
+  })
+  tool({
+    name:'getnote_get_memory_assets',
+    description:'读取当前用户各来源记忆数量，需要 user.memory.stats.read。不读取画像或正文。笔记数看note；total是学习留痕不是笔记数，也不是分项之和；knowledge是内容条数不是库数。has_dedao=false表示未绑定；调用失败不能算零。',
+    parameters:{},readOnly:true,
+    run:(a,signal)=>{if(Object.keys(a).length)throw new Error('No user identifiers accepted');return api.get('/resource/user/memory-assets',{},signal)},
+  })
+  tool({
+    name:'getnote_list_note_tags',description:'查询当前用户标签目录及真实ID。query按名称前缀；has_more=true时page加1，保留query/page_size。系统标签能查询不代表可修改。',
+    parameters:{query:{type:'string',description:'标签名前缀，最多64字'},page:{type:'integer',description:'页码1..100000'},page_size:{type:'integer',description:'每页1..100，默认50'}},readOnly:true,
+    run:(a,signal)=>{if(a.query!==undefined&&Array.from(a.query).length>64)throw new Error('query too long');return api.get('/resource/note/tags',{query:a.query,page:integerInRange(a.page,1,1,100000),page_size:integerInRange(a.page_size,50,1,100)},signal)},
+  })
+  tool({
+    name:'getnote_append_note',description:'向已有笔记追加新进展，保留原文。先读目标与数字version，确认新增内容后写。重试保持内容、版本、请求编号一致；冲突或结果不确定先读原笔记核对，禁止换版本盲写。需要note.content.write。',
+    parameters:{note_id:noteId,content:{type:'string',required:true,description:'仅新增内容，最多1MiB UTF-8'},expected_version:{type:'integer',required:true,description:'笔记详情数字version，不是分段字符串版本'},client_request_id:{type:'string',required:true,description:'操作编号1..128字母数字或._:-，重试原样保持'}},readOnly:false,
+    run:(a,signal)=>{
+      if(!/^[1-9][0-9]*$/.test(a.note_id)||BigInt(a.note_id)>9223372036854775807n)throw new Error('invalid note ID');
+      if(!Number.isSafeInteger(a.expected_version)||a.expected_version<0)throw new Error('invalid expected_version');
+      if(!a.content.trim()||a.content.includes('\0')||Buffer.byteLength(a.content,'utf8')>1048576)throw new Error('invalid append content');
+      if(!/^[A-Za-z0-9._:-]{1,128}$/.test(a.client_request_id))throw new Error('invalid client_request_id');
+      return api.post('/resource/note/append',{note_id:a.note_id,content:a.content,expected_version:a.expected_version,client_request_id:a.client_request_id},signal)
     },
   })
 
@@ -519,12 +569,16 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
       ...noteFilters,
     },
     readOnly: true,
-    run: (a, signal) => api.get('/resource/knowledge/notes', {
-      topic_id: a.topic_id,
-      page: integerInRange(a.page, 1, 1, 100_000),
-      page_size: integerInRange(a.page_size, undefined, 1, 100),
-      ...filterQuery(a),
-    }, signal),
+    async run(a, signal) {
+      const page = await api.get('/resource/knowledge/notes', {
+        topic_id: a.topic_id,
+        page: integerInRange(a.page, 1, 1, 100_000),
+        page_size: integerInRange(a.page_size, undefined, 1, 100),
+        ...filterQuery(a),
+      }, signal)
+      verifyNewFilters(page, a)
+      return page
+    },
   })
 
   tool({
