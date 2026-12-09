@@ -78,13 +78,17 @@ test('registers the full tool set without any CLI dependency', async () => {
   const { tools } = await harness(() => ok({}))
   assert.deepEqual([...tools.keys()].sort(), [
     'getnote_add_note_tags',
+    'getnote_append_note',
     'getnote_auth_status',
     'getnote_delete_note',
+    'getnote_get_memory_assets',
     'getnote_get_note',
+    'getnote_get_user_profile',
     'getnote_kb_add_notes',
     'getnote_kb_remove_notes',
     'getnote_list_kb_notes',
     'getnote_list_knowledge_bases',
+    'getnote_list_note_tags',
     'getnote_list_notes',
     'getnote_login',
     'getnote_logout',
@@ -317,3 +321,32 @@ test('compact rejects legacy h/c envelope without weakening legacy compatibility
   await assert.rejects(h.run('getnote_list_notes', { response_mode: 'compact' }), /acknowledge/)
   assert.equal(h.calls.length, 2)
 })
+
+
+test('profile and counts have separate routes, no account selector',async()=>{
+ const h=await harness(()=>ok({profile_available:false,profile_unavailable_reason:'not_generated'}));
+ await h.run('getnote_get_user_profile');await h.run('getnote_get_memory_assets');
+ assert.deepEqual(h.calls.map(c=>c.path),['/open/api/v1/resource/user/profile','/open/api/v1/resource/user/memory-assets']);
+ assert(h.calls.every(c=>Object.keys(c.query).length===0));
+ await assert.rejects(h.run('getnote_get_user_profile',{uid:'123'}),/No user identifiers/);
+ await assert.rejects(h.run('getnote_get_memory_assets',{uid:'123'}),/No user identifiers/);
+ assert.equal(h.calls.length,2);
+});
+test('append sends exactly one conditional write, preserves content and operation ID',async()=>{
+ const h=await harness(()=>[409,{success:false,error:{code:10000,reason:'note_version_conflict',message:'conflict'}}]);
+ const args={note_id:'1922071641760757698',content:'\n新增进展\n',expected_version:0,client_request_id:'append:123'};
+ await assert.rejects(h.run('getnote_append_note',args));assert.equal(h.calls.length,1);assert.deepEqual(h.calls[0].body,args);
+ assert.match(confirmationReason('getnote_append_note',args),/追加/);
+ await assert.rejects(h.run('getnote_append_note',{...args,client_request_id:'中文'}));assert.equal(h.calls.length,1);
+});
+test('title/tag filters remain literal and reject ignored filters',async()=>{
+ const h=await harness(()=>ok({notes:[],applied_filters:{title:' 100%_周报 ',title_match:'exact',tag_id:'9'}}));
+ await h.run('getnote_list_notes',{title:' 100%_周报 ',tag_id:'9'});
+ assert.equal(h.calls[0].query.title,' 100%_周报 ');assert.equal(h.calls[0].query.title_match,'exact');
+ const ignored=await harness(()=>ok({notes:[]}));await assert.rejects(ignored.run('getnote_list_notes',{title:'周报'}),/did not apply/);
+ await h.run('getnote_list_kb_notes',{topic_id:'kb',title:' 100%_周报 ',tag_id:'9'});
+ assert.equal(h.calls[1].query.title,' 100%_周报 ');
+ assert.equal(h.calls[1].query.topic_id,'kb');
+ await assert.rejects(ignored.run('getnote_list_kb_notes',{topic_id:'kb',title:'周报'}),/did not apply/);
+ await assert.rejects(h.run('getnote_list_notes',{title_match:'prefix'}),/requires title/);
+});
