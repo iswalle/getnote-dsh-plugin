@@ -82,6 +82,8 @@ const GENERATION_HINT = ' If a note\'s generation_status is present and not "com
 export function confirmationReason(toolName: string, args: unknown): string | undefined {
   const a = (args ?? {}) as Record<string, unknown>
   switch (toolName) {
+    case 'getnote_generate_user_profile':
+      return '申请首次生成「小步眼中的你」个人画像'
     case 'getnote_delete_note':
       return `删除得到大脑笔记 ${String(a.note_id)}（移入回收站）`
     case 'getnote_share_note':
@@ -346,9 +348,19 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
 
   tool({
     name:'getnote_get_user_profile',
-    description:'读取当前授权用户已有的「小步眼中的你」画像，需要 user.profile.read。用户问了解自己或工作决策需要背景时才查；AI总结不是事实，用户最新陈述优先，发送话术前核实。会员和非会员均可读取已有画像，is_member不是读取门槛。只读不生成；不可用按原因说明，不搜笔记拼凑。',
+    description:'读取当前授权用户已有的「小步眼中的你」个人画像，需要 user.profile.read。用户已明确要求读取或授权前已同意读取时可继续。仅完成授权、未表示要读时先征得同意。会员与非会员均可读已有画像，读取不会触发生成。画像是 AI 总结，用户最新陈述优先，写进可发送话术前核实。问数量请使用记忆统计工具。',
     parameters:{},readOnly:true,
     run:(a,signal)=>{if(Object.keys(a).length)throw new Error('No user identifiers accepted');return api.get('/resource/user/profile',{},signal)},
+  })
+  tool({
+    name: 'getnote_generate_user_profile',
+    description: '申请首次生成当前用户的「小步眼中的你」画像，需要 user.profile.read。仅在用户明确要求或同意生成后调用。从已有画像返回 hit，生成已受理则返回 generating，提示几分钟后重新读取画像。失败或结果不明时不自动重试，暂不可生成时说明状态，不主动推荐购买会员。',
+    parameters: {},
+    readOnly: false,
+    run: (args, signal) => {
+      if (Object.keys(args).length) throw new Error('No arguments accepted')
+      return api.post('/resource/user/profile/generate', {}, signal)
+    },
   })
   tool({
     name:'getnote_get_memory_assets',
