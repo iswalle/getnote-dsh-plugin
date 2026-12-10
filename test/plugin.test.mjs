@@ -81,6 +81,7 @@ test('registers the full tool set without any CLI dependency', async () => {
     'getnote_append_note',
     'getnote_auth_status',
     'getnote_delete_note',
+    'getnote_generate_user_profile',
     'getnote_get_memory_assets',
     'getnote_get_note',
     'getnote_get_user_profile',
@@ -332,6 +333,21 @@ test('profile and counts have separate routes, no account selector',async()=>{
  await assert.rejects(h.run('getnote_get_memory_assets',{uid:'123'}),/No user identifiers/);
  assert.equal(h.calls.length,2);
 });
+test('profile generation uses the confirmation hook and posts only for the authorized account', async () => {
+  const tool = 'getnote_generate_user_profile'
+  const h = await harness(() => ok({ persona_status: 'generating' }))
+  assert.match(confirmationReason(tool, {}), /首次生成/)
+  await assert.rejects(h.run(tool, { uid: '123' }), /No arguments accepted/)
+  assert.equal(h.calls.length, 0)
+  assert.equal(JSON.parse(await h.run(tool)).persona_status, 'generating')
+  assert.equal(h.calls.length, 1)
+  const [request] = h.calls
+  assert.equal(request.method, 'POST')
+  assert.equal(request.path, '/open/api/v1/resource/user/profile/generate')
+  assert.deepEqual(request.query, {})
+  assert.deepEqual(request.body, {})
+})
+
 test('append sends exactly one conditional write, preserves content and operation ID',async()=>{
  const h=await harness(()=>[409,{success:false,error:{code:10000,reason:'note_version_conflict',message:'conflict'}}]);
  const args={note_id:'1922071641760757698',content:'\n新增进展\n',expected_version:0,client_request_id:'append:123'};

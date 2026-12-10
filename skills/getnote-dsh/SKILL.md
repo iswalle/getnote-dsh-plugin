@@ -61,7 +61,8 @@ description: 在 DeepSeek Harness 中使用得到大脑。用户要登录得到�
 
 ## 画像、记忆统计和安全追加
 
-- 用户问了解自己或工作决策需要背景时，用 getnote_get_user_profile（user.profile.read）；会员和非会员都能按授权读取已有画像，不触发生成。画像是 AI 总结，用户最新陈述优先，写入可发话术前核实；不可用按原因说明，不用笔记拼凑，不主动贴购买链接。
+- 用户明确要读取得到大脑的「小步眼中的你」，可以在授权后继续读取。仅完成授权、未说明要读时，先问一句并等同意。会员和非会员都能读已有画像。读取不会触发生成。画像是 AI 总结，以用户最新陈述为准，写入可外发的内容前核实。 没有画像时照实说明，服务允许生成时可以询问用户是否要生成。 使用 `getnote_get_user_profile`，需要 `user.profile.read`。
+- 用户明确要求或同意首次生成时，用 `getnote_generate_user_profile`，走 DSH 确认流程并使用同一画像权限。已有画像返回 `hit`。返回 `generating` 时，请用户过几分钟再来查看，通过读取入口查状态。失败或结果不明时先查状态，停止自动重试。暂时无法生成时直接说明。
 - 查询笔记数或各来源内容数量用 getnote_get_memory_assets（user.memory.stats.read），与画像分开授权。笔记数量用 note；total 是学习留痕，不是笔记数或分项之和；knowledge 是内容条数。失败不能报零。
 - 追加新进展用 getnote_append_note，先读目标笔记原文与数字version，确认新增内容后写入。expected_version 是详情数字版本，client_request_id 是操作唯一编号；重试保持内容、版本、编号完全一致。冲突/结果不确定先核对原笔记，不自动换版本重写。该工具通过DSH确认流程，旧update仍为替换。
 - getnote_list_note_tags 按名前缀查询真实ID，has_more时page加1。getnote_list_notes 支持title/title_match/tag_id，精确/前缀/包含均为字面匹配，各条件AND，沿pagination继续。
