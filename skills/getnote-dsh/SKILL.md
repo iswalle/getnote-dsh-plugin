@@ -1,6 +1,6 @@
 ---
 name: getnote-dsh
-description: 在 DeepSeek Harness 中使用得到大脑。用户要登录得到大脑，搜索、保存、列出、阅读、修改、删除或分享笔记，管理标签和知识库，读取已有个人画像或各来源内容数量时使用。
+description: 在 DeepSeek Harness 中使用得到大脑（也叫 Get 笔记、GetNote）。用户要登录得到大脑，搜索、保存、列出、阅读、修改、删除或分享笔记，管理标签和知识库，读取已有个人画像或各来源内容数量时使用。
 ---
 
 # 得到大脑（DSH）
