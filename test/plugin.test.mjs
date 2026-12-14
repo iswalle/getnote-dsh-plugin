@@ -366,3 +366,11 @@ test('title/tag filters remain literal and reject ignored filters',async()=>{
  await assert.rejects(ignored.run('getnote_list_kb_notes',{topic_id:'kb',title:'周报'}),/did not apply/);
  await assert.rejects(h.run('getnote_list_notes',{title_match:'prefix'}),/requires title/);
 });
+
+test('device sources pass through without an implicit note type', async () => {
+  const h = await harness(() => ok({ notes: [] }))
+  for (const source of ['getseed', 'recording_station', 'earphones', 'vendor_moan', 'earclip']) {
+    await h.run('getnote_list_notes', { source })
+    assert.deepEqual(h.calls.at(-1).query, { page_size: '20', source })
+  }
+})

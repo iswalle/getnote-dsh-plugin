@@ -24,7 +24,7 @@ description: 在 DeepSeek Harness 中使用得到大脑（也叫 Get 笔记、Ge
 
 - `getnote_search`：语义搜索，可用 `knowledge_base_id` 限定知识库；结果多时加 `snippet_chars` 只取片段。
 - `getnote_list_notes`：按时间倒序列笔记，可按类型、来源、创建/编辑时间、知识库筛选；翻页用上一页的 `next_cursor`。
-  - 录音台笔记：`source=vendor_moan`；录音卡：`source=getseed`。
+  - 按 `source` 筛选设备。录音卡用 `getseed`，录音台用 `recording_station`，耳机用 `earphones`。旧值 `vendor_moan`（录音台）、`earclip`（耳机）仍可直接传入，无需重复查询。个人授权无需登记 SN。查设备全部笔记时只指定来源，用户明确要求笔记类型时再加 `note_type`。
 
 ## 读笔记
 

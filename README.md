@@ -33,6 +33,7 @@ npx @deepseek-ai/dsh plugin --profile web add @getnote/dsh-plugin
 帮我搜索得到大脑里关于 Agent Harness 的笔记
 把 https://example.com/article 保存到得到大脑，添加“待读”标签
 列出最近 10 条录音台笔记
+查找昨天用耳机录制的笔记
 打开笔记 1896830231705320746，只看讲到“定价”的部分
 把这 3 条笔记加到「产品调研」知识库
 ```

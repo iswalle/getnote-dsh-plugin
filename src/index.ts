@@ -124,7 +124,7 @@ const noteFilters = {
     enum: NOTE_TYPES,
     description: 'Exact note type. plain_text=文本, link=链接, img_text=图片, ref=引用, audio=即时录音, local_audio=上传音频, class_audio=课堂录音, meeting=会议（含录音台/耳机）, internal_record=内录, recorder_audio/recorder_flash_audio=录音卡长录音/闪念.',
   },
-  source: { type: 'string', description: 'Exact note source, e.g. vendor_moan=录音台, getseed=录音卡, dedao=得到.' },
+  source: { type: 'string', description: 'Exact note source, e.g. recording_station=录音台, getseed=录音卡, earphones=耳机, dedao=得到. Legacy: vendor_moan=录音台, earclip=耳机. Personal access needs no SN. Leave note_type unset unless requested.' },
   created_from: { type: 'string', description: 'Created at or after this RFC3339 time (inclusive).' },
   created_to: { type: 'string', description: 'Created before this RFC3339 time (exclusive).' },
   edited_from: { type: 'string', description: 'Edited at or after this RFC3339 time (inclusive).' },
