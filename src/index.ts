@@ -115,6 +115,17 @@ const NOTE_TYPES = [
   'meeting', 'internal_record', 'recorder_audio', 'recorder_flash_audio',
 ] as const
 
+const noteInclude = {
+  type: 'string' as const, enum: ['classification', 'read_status', 'classification,read_status', 'read_status,classification'],
+  description: 'Optional public classification and partial/warnings for unavailable data. Keep unchanged across pages.',
+}
+
+function includeNotes(value: unknown) {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !noteInclude.enum.includes(value)) throw new Error('Invalid note include')
+  return value
+}
+
 const noteFilters = {
   title: {type:'string', description:'Literal note title, AND with other filters; not semantic search.'},
   title_match: {type:'string',enum:['exact','prefix','contains'],description:'Default exact. Requires title; % and _ are literal characters.'},
@@ -322,20 +333,22 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
 
   tool({
     name: 'getnote_list_notes',
-    description: 'List the user\'s notes, newest first, with optional filters. Paginate with next_cursor from the previous page.' + GENERATION_HINT,
+    description: 'List the user\'s notes, newest first, with optional filters. Use pagination.next_cursor on filtered or compact pages, otherwise cursor. Keep filters, include and limit unchanged.' + GENERATION_HINT,
     parameters: {
       response_mode: {type:'string',enum:['compact'],description:'Opt-in lightweight page; recommended with limit=10. Omit for legacy behavior.'},
       limit: { type: 'integer', default: 20, description: 'Notes per page, 1-100.' },
-      cursor: { type: 'string', description: 'next_cursor returned by the previous page.' },
+      cursor: { type: 'string', description: 'Copy the previous string cursor unchanged.' },
       topic_id: { type: 'string', description: 'Only notes in this knowledge base.' },
+      include: noteInclude,
       ...noteFilters,
     },
     readOnly: true,
     async run(a, signal) {
       const size = integerInRange(a.limit, 20, 1, 100)
-      const filtered = hasFilters(a) || Boolean(a.topic_id) || a.response_mode === 'compact'
+      const filtered = a.include !== undefined || hasFilters(a) || Boolean(a.topic_id) || a.response_mode === 'compact'
       const page = await api.get('/resource/note/list', {
         ...(filtered ? { page_size: size } : { limit: size }),
+        include: includeNotes(a.include),
         response_mode: a.response_mode,
         cursor: a.cursor,
         topic_id: a.topic_id,
@@ -390,9 +403,9 @@ export function apply(ctx: Context, config: Config, runtime: Runtime = createRun
   tool({
     name: 'getnote_get_note',
     description: 'Get one note in full by its string ID, including its tags (with tag IDs). For very long notes use getnote_note_outline and getnote_note_section instead.' + GENERATION_HINT,
-    parameters: { note_id: noteId },
+    parameters: { note_id: noteId, include: noteInclude },
     readOnly: true,
-    run: (a, signal) => api.get('/resource/note/detail', { id: a.note_id }, signal),
+    run: (a, signal) => api.get('/resource/note/detail', { id: a.note_id, include: includeNotes(a.include) }, signal),
   })
 
   tool({
