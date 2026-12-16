@@ -374,3 +374,17 @@ test('device sources pass through without an implicit note type', async () => {
     assert.deepEqual(h.calls.at(-1).query, { page_size: '20', source })
   }
 })
+
+test('opt-in note fields are separate from filters and retain string cursors', async () => {
+  const include = 'classification,read_status'
+  const note = { source: 'vendor_moan', classification: { source: 'recording_station' } }
+  const h = await harness(() => ok({ notes: [note], partial: true, warnings: ['children_count_unavailable'] }))
+  const page = JSON.parse(await h.run('getnote_list_notes', { include, cursor: 'd1.abc', limit: 2 }))
+  assert.deepEqual(h.calls[0].query, { page_size: '2', cursor: 'd1.abc', include })
+  assert.deepEqual(page.notes[0], note)
+  assert.equal(page.partial, true)
+  await h.run('getnote_get_note', { note_id: '123', include })
+  assert.deepEqual(h.calls[1].query, { id: '123', include })
+  await assert.rejects(h.run('getnote_get_note', { note_id: '123', include: 'unknown' }), /include/i)
+  assert.equal(h.calls.length, 2)
+})
