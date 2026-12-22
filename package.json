@@ -1,6 +1,6 @@
 {
   "name": "@getnote/dsh-plugin",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "在 DeepSeek Harness 中用自然语言搜索、保存和阅读得到大脑笔记",
   "type": "module",
   "main": "./lib/index.js",
@@ -61,7 +61,7 @@
     }
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.3.0"
   },
   "publishConfig": {
     "access": "public",
